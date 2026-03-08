@@ -1,0 +1,10 @@
+/* Global resets — main styling is in App.css */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
