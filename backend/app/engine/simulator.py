@@ -3,8 +3,11 @@ Core flood simulation loop.
 Orchestrates: terrain generation → rainfall → absorption → drainage → flow → snapshots.
 """
 from typing import Dict, Any, List
-from .terrain import generate_terrain
+from .terrain import generate_terrain_with_metadata
 from .flow import apply_flow
+
+IMPACTED_DEPTH_THRESHOLD_MM = 20.0
+FLOOD_DURATION_THRESHOLD_MM = 20.0
 
 
 class FloodSimulator:
@@ -13,7 +16,9 @@ class FloodSimulator:
     def __init__(self, grid_size: int, city: str, seed: int = 42) -> None:
         self.grid_size = grid_size
         self.city = city
-        self.grid = generate_terrain(grid_size=grid_size, city=city, seed=seed)
+        self.seed = seed
+        self.grid = None
+        self.terrain_source = None
 
     def run(
         self,
@@ -32,7 +37,15 @@ class FloodSimulator:
           4. Redistribute water downhill via apply_flow()
           5. Record grid snapshot
         """
-        self.grid.reset_water()
+        # Rebuild the grid per run so absorption/drainage inputs change
+        # the underlying cell properties instead of reusing default terrain values.
+        self.grid, self.terrain_source = generate_terrain_with_metadata(
+            grid_size=self.grid_size,
+            city=self.city,
+            seed=self.seed,
+            absorption_rate=absorption_rate,
+            drainage_rate=drainage_rate,
+        )
 
         rainfall_per_step = rainfall_intensity / 60.0
         timesteps: List[Dict[str, Any]] = []
@@ -71,13 +84,13 @@ class FloodSimulator:
             flat = [depth for row in grid_snapshot for depth in row]
             max_d = max(flat) if flat else 0.0
             avg_d = sum(flat) / total_cells
-            affected = sum(1 for d in flat if d > 0.5)
+            affected = sum(1 for d in flat if d > IMPACTED_DEPTH_THRESHOLD_MM)
 
             if max_d > peak_depth:
                 peak_depth = max_d
                 peak_step = step
 
-            if max_d > 1.0:
+            if max_d > FLOOD_DURATION_THRESHOLD_MM:
                 flood_duration_steps += 1
 
             timesteps.append({
@@ -90,7 +103,7 @@ class FloodSimulator:
 
         # Summary
         final_flat = [d for row in timesteps[-1]["grid"] for d in row] if timesteps else []
-        total_affected = sum(1 for d in final_flat if d > 0.5)
+        total_affected = sum(1 for d in final_flat if d > IMPACTED_DEPTH_THRESHOLD_MM)
         affected_pct = round(total_affected / total_cells * 100, 2)
 
         peak_ts = timesteps[peak_step] if timesteps else {}
@@ -104,4 +117,8 @@ class FloodSimulator:
             "flood_duration_steps": flood_duration_steps,
             "avg_depth_at_peak": avg_at_peak,
         }
-        return {"timesteps": timesteps, "summary": summary}
+        return {
+            "timesteps": timesteps,
+            "summary": summary,
+            "terrain_source": self.terrain_source,
+        }

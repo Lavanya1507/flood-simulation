@@ -1,5 +1,5 @@
 /**
- * App.jsx — Root component. Wires useSimulation + useToasts.
+ * App.jsx - Root component. Wires useSimulation + useToasts.
  */
 import React, { useEffect } from "react";
 import { useToasts } from "./hooks/useToasts";
@@ -16,8 +16,10 @@ import "./App.css";
 export default function App() {
     const { toasts, addToast, removeToast } = useToasts();
     const sim = useSimulation({ addToast });
+    const heatmapLabel = sim.comparisonData
+        ? (sim.comparisonView === "improved" ? "Improved Scenario" : "Baseline Scenario")
+        : "Simulation View";
 
-    // Error → error toast
     useEffect(() => {
         if (sim.error) {
             addToast({ type: "error", message: sim.error });
@@ -27,7 +29,6 @@ export default function App() {
 
     return (
         <div className="app-root">
-            {/* Header */}
             <header className="app-header">
                 <div className="header-brand">
                     <span className="header-icon">🌊</span>
@@ -43,6 +44,9 @@ export default function App() {
                             {sim.simulationData.parameters?.used_real_weather && (
                                 <span style={{ marginLeft: "6px", fontSize: "10px", color: "#60a5fa" }}>📡 Live</span>
                             )}
+                            {sim.simulationData.parameters?.terrain_source === "real_dem" && (
+                                <span style={{ marginLeft: "6px", fontSize: "10px", color: "#34d399" }}>Real DEM</span>
+                            )}
                         </div>
                     )}
                     <div className={`backend-indicator ${sim.backendAvailable ? "online" : "offline"}`}>
@@ -52,7 +56,6 @@ export default function App() {
                 </div>
             </header>
 
-            {/* Main 3-column grid */}
             <main className="app-main">
                 <ConfigPanel
                     onRunSimulation={sim.runSimulation}
@@ -62,6 +65,25 @@ export default function App() {
 
                 <section className="center-column">
                     <div className="heatmap-wrapper">
+                        {sim.comparisonData && (
+                            <div className="scenario-switcher">
+                                <div className="scenario-switch-label">{heatmapLabel}</div>
+                                <div className="scenario-switch-buttons">
+                                    <button
+                                        className={`scenario-switch-btn ${sim.comparisonView === "baseline" ? "active" : ""}`}
+                                        onClick={() => sim.setComparisonView("baseline")}
+                                    >
+                                        Baseline
+                                    </button>
+                                    <button
+                                        className={`scenario-switch-btn ${sim.comparisonView === "improved" ? "active" : ""}`}
+                                        onClick={() => sim.setComparisonView("improved")}
+                                    >
+                                        Improved
+                                    </button>
+                                </div>
+                            </div>
+                        )}
                         <HeatmapGrid
                             grid={sim.currentGrid}
                             gridSize={sim.simulationData?.parameters?.grid_size || 20}
@@ -94,10 +116,10 @@ export default function App() {
                     simulationData={sim.simulationData}
                     currentStep={sim.currentStep}
                     liveWeather={sim.liveWeather}
+                    comparisonData={sim.comparisonData}
                 />
             </main>
 
-            {/* History */}
             <div className="history-section">
                 <SimulationHistory
                     history={sim.history}
@@ -107,7 +129,6 @@ export default function App() {
                 />
             </div>
 
-            {/* Toast notifications */}
             <ToastContainer toasts={toasts} onRemove={removeToast} />
         </div>
     );

@@ -1,21 +1,22 @@
 /**
- * SimulationHistory — Bottom table with replay/delete actions.
- * BUG FIX: scrollable, not cut off.
+ * SimulationHistory - Bottom table with replay/delete actions.
  */
 import React from "react";
+import { getFloodRisk } from "../utils/floodRisk";
 
 function formatDate(dateStr) {
     try {
         return new Date(dateStr).toLocaleString("en-IN", { dateStyle: "short", timeStyle: "short" });
-    } catch { return dateStr; }
+    } catch {
+        return dateStr;
+    }
 }
 
-function riskColor(pct) {
-    if (!pct) return "#64748b";
-    if (pct > 50) return "#ef4444";
-    if (pct > 25) return "#f97316";
-    if (pct > 10) return "#eab308";
-    return "#22c55e";
+function riskColor(sim) {
+    return getFloodRisk({
+        maxDepth: sim.peak_flood_depth || 0,
+        affectedPercentage: sim.affected_percentage || 0,
+    }).color;
 }
 
 export default function SimulationHistory({ history = [], onReplay, onDelete, onDeleteAll }) {
@@ -43,6 +44,7 @@ export default function SimulationHistory({ history = [], onReplay, onDelete, on
                     <thead>
                         <tr>
                             <th>City</th>
+                            <th>Terrain</th>
                             <th>Intensity</th>
                             <th>Duration</th>
                             <th>Peak Depth</th>
@@ -52,16 +54,19 @@ export default function SimulationHistory({ history = [], onReplay, onDelete, on
                         </tr>
                     </thead>
                     <tbody>
-                        {history.map(sim => (
+                        {history.map((sim) => (
                             <tr key={sim.simulation_id}>
                                 <td><strong>{sim.city}</strong></td>
+                                <td style={{ color: sim.terrain_source === "real_dem" ? "#34d399" : "#94a3b8" }}>
+                                    {sim.terrain_source === "real_dem" ? "Real DEM" : "Synthetic"}
+                                </td>
                                 <td>{sim.rainfall_intensity} mm/hr</td>
                                 <td>{sim.simulation_duration} min</td>
                                 <td style={{ color: "#60a5fa" }}>
-                                    {sim.peak_flood_depth != null ? `${sim.peak_flood_depth.toFixed(1)} mm` : "—"}
+                                    {sim.peak_flood_depth != null ? `${sim.peak_flood_depth.toFixed(1)} mm` : "-"}
                                 </td>
-                                <td style={{ color: riskColor(sim.affected_percentage) }}>
-                                    {sim.affected_percentage != null ? `${sim.affected_percentage.toFixed(1)}%` : "—"}
+                                <td style={{ color: riskColor(sim) }}>
+                                    {sim.affected_percentage != null ? `${sim.affected_percentage.toFixed(1)}%` : "-"}
                                 </td>
                                 <td style={{ color: "#94a3b8" }}>{formatDate(sim.created_at)}</td>
                                 <td>

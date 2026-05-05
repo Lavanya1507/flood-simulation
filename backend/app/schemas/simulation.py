@@ -7,6 +7,12 @@ from datetime import datetime
 from typing import List, Optional, Any, Dict
 from pydantic import BaseModel, Field, field_validator
 
+from ..engine.terrain import (
+    REAL_TERRAIN_ASSETS,
+    TERRAIN_SOURCE_REAL_DEM,
+    TERRAIN_SOURCE_SYNTHETIC,
+)
+
 
 class SimulationCreate(BaseModel):
     city: str = "Mumbai"
@@ -49,6 +55,7 @@ class SimulationParameters(BaseModel):
     drainage_rate: float
     used_real_weather: bool = False
     real_weather_data: Optional[RealWeatherData] = None
+    terrain_source: str = TERRAIN_SOURCE_SYNTHETIC
 
 
 class SimulationSummary(BaseModel):
@@ -57,6 +64,15 @@ class SimulationSummary(BaseModel):
     affected_percentage: float
     flood_duration_steps: int
     avg_depth_at_peak: float
+
+
+def _terrain_source_for_model(model) -> str:
+    terrain_source = getattr(model, "terrain_source", None)
+    if terrain_source:
+        return terrain_source
+    if getattr(model, "city", None) in REAL_TERRAIN_ASSETS:
+        return TERRAIN_SOURCE_REAL_DEM
+    return TERRAIN_SOURCE_SYNTHETIC
 
 
 class SimulationResponse(BaseModel):
@@ -75,6 +91,7 @@ class SimulationResponse(BaseModel):
         ts = json.loads(model.timestep_data) if model.timestep_data else []
         weather_raw = json.loads(model.real_weather_data) if model.real_weather_data else None
         weather = RealWeatherData(**weather_raw) if weather_raw else None
+        terrain_source = _terrain_source_for_model(model)
         return cls(
             simulation_id=model.id,
             city=model.city,
@@ -86,6 +103,7 @@ class SimulationResponse(BaseModel):
                 drainage_rate=model.drainage_rate,
                 used_real_weather=model.use_real_weather,
                 real_weather_data=weather,
+                terrain_source=terrain_source,
             ),
             timesteps=ts,
             summary=SimulationSummary(
@@ -108,6 +126,7 @@ class SimulationListItem(BaseModel):
     peak_flood_depth: Optional[float] = None
     affected_percentage: Optional[float] = None
     used_real_weather: bool = False
+    terrain_source: str = TERRAIN_SOURCE_SYNTHETIC
     created_at: datetime
 
     class Config:
@@ -124,5 +143,6 @@ class SimulationListItem(BaseModel):
             peak_flood_depth=model.peak_flood_depth,
             affected_percentage=model.affected_percentage,
             used_real_weather=model.use_real_weather or False,
+            terrain_source=_terrain_source_for_model(model),
             created_at=model.created_at,
         )

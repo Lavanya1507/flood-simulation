@@ -1,20 +1,20 @@
 """
 Indian city terrain profiles and elevation/surface grid generation.
-Uses seeded noise for reproducible terrain so the same city + seed
-always produces the same elevation map.
+
+By default, cities use the synthetic terrain generator. Cities listed in
+REAL_TERRAIN_ASSETS will try to load a real DEM raster first and fall back
+to the synthetic path if the asset cannot be used.
 """
-import random
+import logging
 import math
-from typing import List, Dict, Any
+import random
+from typing import Any, Dict, List
 
-from .grid import FloodGrid, Cell
+from .grid import FloodGrid
+from .real_terrain import generate_real_terrain
+from .terrain_common import build_grid_from_elevation, build_surface_list
 
-SURFACE_PROPERTIES: Dict[str, Dict[str, float]] = {
-    "concrete":   {"absorption": 0.05, "drainage": 0.15},
-    "soil":       {"absorption": 0.35, "drainage": 0.10},
-    "grass":      {"absorption": 0.45, "drainage": 0.08},
-    "water_body": {"absorption": 0.02, "drainage": 0.30},
-}
+logger = logging.getLogger(__name__)
 
 CITY_TERRAIN_PROFILES: Dict[str, Dict[str, Any]] = {
     "Mumbai": {
@@ -79,8 +79,18 @@ CITY_TERRAIN_PROFILES: Dict[str, Dict[str, Any]] = {
     },
 }
 
+REAL_TERRAIN_ASSETS: Dict[str, Dict[str, Any]] = {
+    "Mumbai": {
+        "dem_path": "data/terrain/mumbai_dem.tif",
+        "description": "Mumbai DEM GeoTIFF",
+    }
+}
 
-def generate_terrain(
+TERRAIN_SOURCE_SYNTHETIC = "synthetic"
+TERRAIN_SOURCE_REAL_DEM = "real_dem"
+
+
+def generate_synthetic_terrain(
     grid_size: int,
     city: str,
     seed: int = 42,
@@ -88,13 +98,14 @@ def generate_terrain(
     drainage_rate: float = 0.10,
 ) -> FloodGrid:
     """
-    Generate a FloodGrid with city-appropriate elevation and surface types.
-    Uses Gaussian depression wells at random low spots to create natural flood basins.
+    Generate a FloodGrid with city-appropriate synthetic elevation and surface types.
+
+    Uses Gaussian depression wells at random low spots to create flood basins.
     """
     rng = random.Random(seed)
     profile = CITY_TERRAIN_PROFILES.get(city, CITY_TERRAIN_PROFILES["Mumbai"])
 
-    base_elev = profile["base_elevation"]
+    base_elevation = profile["base_elevation"]
     variance = profile["elevation_variance"]
     low_spot_count = profile["low_spot_count"]
     surface_mix = profile["surface_mix"]
@@ -105,39 +116,88 @@ def generate_terrain(
     ]
 
     elevation_grid: List[List[float]] = []
-    for r in range(grid_size):
-        row_elevs = []
-        for c in range(grid_size):
-            elev = base_elev + rng.uniform(-variance * 0.5, variance * 0.5)
-            for lr, lc in low_spots:
-                dist = math.sqrt((r - lr) ** 2 + (c - lc) ** 2)
+    for row in range(grid_size):
+        row_elevations = []
+        for col in range(grid_size):
+            elevation = base_elevation + rng.uniform(-variance * 0.5, variance * 0.5)
+            for low_row, low_col in low_spots:
+                distance = math.sqrt((row - low_row) ** 2 + (col - low_col) ** 2)
                 sigma = grid_size * 0.15
-                elev -= variance * 0.6 * math.exp(-(dist ** 2) / (2 * sigma ** 2))
-            row_elevs.append(max(0.1, elev))
-        elevation_grid.append(row_elevs)
+                elevation -= variance * 0.6 * math.exp(-(distance ** 2) / (2 * sigma ** 2))
+            row_elevations.append(max(0.1, elevation))
+        elevation_grid.append(row_elevations)
 
-    surface_list: List[str] = []
-    total_cells = grid_size * grid_size
-    for surf_type, fraction in surface_mix.items():
-        count = round(fraction * total_cells)
-        surface_list.extend([surf_type] * count)
-    while len(surface_list) < total_cells:
-        surface_list.append("concrete")
-    surface_list = surface_list[:total_cells]
-    rng.shuffle(surface_list)
+    surface_list = build_surface_list(grid_size, surface_mix, rng)
+    return build_grid_from_elevation(
+        elevation_grid=elevation_grid,
+        surface_list=surface_list,
+        absorption_rate=absorption_rate,
+        drainage_rate=drainage_rate,
+    )
 
-    grid = FloodGrid(size=grid_size)
-    surf_idx = 0
-    for r in range(grid_size):
-        for c in range(grid_size):
-            surf = surface_list[surf_idx]
-            surf_idx += 1
-            props = SURFACE_PROPERTIES[surf]
-            grid.cells[r][c] = Cell(
-                elevation=elevation_grid[r][c],
-                surface_type=surf,
-                absorption_rate=props["absorption"] * (absorption_rate / 0.15),
-                drainage_rate=props["drainage"] * (drainage_rate / 0.10),
-                water_depth=0.0,
-            )
+
+def generate_terrain(
+    grid_size: int,
+    city: str,
+    seed: int = 42,
+    absorption_rate: float = 0.15,
+    drainage_rate: float = 0.10,
+) -> FloodGrid:
+    """
+    Generate a FloodGrid for the requested city.
+
+    If a real terrain asset is configured for the city, try to load it first.
+    Otherwise, fall back to the synthetic generator.
+    """
+    grid, _ = generate_terrain_with_metadata(
+        grid_size=grid_size,
+        city=city,
+        seed=seed,
+        absorption_rate=absorption_rate,
+        drainage_rate=drainage_rate,
+    )
     return grid
+
+
+def generate_terrain_with_metadata(
+    grid_size: int,
+    city: str,
+    seed: int = 42,
+    absorption_rate: float = 0.15,
+    drainage_rate: float = 0.10,
+) -> tuple[FloodGrid, str]:
+    """Generate terrain and report which source was actually used."""
+    profile = CITY_TERRAIN_PROFILES.get(city, CITY_TERRAIN_PROFILES["Mumbai"])
+    real_asset = REAL_TERRAIN_ASSETS.get(city)
+
+    if real_asset:
+        try:
+            logger.info("Using real DEM terrain for %s from %s", city, real_asset["dem_path"])
+            return (
+                generate_real_terrain(
+                    grid_size=grid_size,
+                    dem_path=real_asset["dem_path"],
+                    surface_mix=profile["surface_mix"],
+                    seed=seed,
+                    absorption_rate=absorption_rate,
+                    drainage_rate=drainage_rate,
+                ),
+                TERRAIN_SOURCE_REAL_DEM,
+            )
+        except Exception:
+            logger.exception(
+                "Falling back to synthetic terrain for %s because the real DEM could not be used.",
+                city,
+            )
+
+    logger.info("Using synthetic terrain for %s", city)
+    return (
+        generate_synthetic_terrain(
+            grid_size=grid_size,
+            city=city,
+            seed=seed,
+            absorption_rate=absorption_rate,
+            drainage_rate=drainage_rate,
+        ),
+        TERRAIN_SOURCE_SYNTHETIC,
+    )

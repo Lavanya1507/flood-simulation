@@ -1,5 +1,5 @@
 """
-Application configuration — loads from .env with hardcoded fallbacks.
+Application configuration - loads from .env with safe defaults.
 """
 from functools import lru_cache
 from pydantic_settings import BaseSettings
@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings
 class Settings(BaseSettings):
     APP_NAME: str = "Urban Flood Simulation API"
     DATABASE_URL: str = "sqlite:///./flood_sim.db"
-    OPENWEATHERMAP_API_KEY: str = "2681e005f989106861e89eae065cae58"
+    OPENWEATHERMAP_API_KEY: str = ""
     HOST: str = "0.0.0.0"
     PORT: int = 8000
 

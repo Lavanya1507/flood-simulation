@@ -3,6 +3,7 @@ Business logic for simulation.
 When use_real_weather=True, fetches live weather and overrides rainfall_intensity.
 """
 import json
+import logging
 import uuid
 from datetime import datetime
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +13,8 @@ from ..engine.simulator import FloodSimulator
 from ..models.simulation import SimulationModel
 from ..schemas.simulation import SimulationCreate, SimulationResponse, SimulationListItem, RealWeatherData
 from ..services.weather_service import get_real_weather, CITY_PRESETS
+
+logger = logging.getLogger(__name__)
 
 
 class SimulationService:
@@ -60,6 +63,8 @@ class SimulationService:
             absorption_rate=float(params.absorption_rate),
             drainage_rate=float(params.drainage_rate),
         )
+        terrain_source = result.get("terrain_source", "synthetic")
+        logger.info("Simulation %s for %s used terrain source: %s", sim_id, params.city, terrain_source)
         summary = result["summary"]
 
         # ── Persist ────────────────────────────────────────────────────────
@@ -84,6 +89,7 @@ class SimulationService:
         db.add(db_model)
         await db.commit()
         await db.refresh(db_model)
+        db_model.terrain_source = terrain_source
 
         return SimulationResponse.from_orm_model(db_model)
 

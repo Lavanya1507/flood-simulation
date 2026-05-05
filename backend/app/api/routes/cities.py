@@ -2,19 +2,19 @@
 Indian cities endpoint — returns city presets and terrain profile info.
 """
 from fastapi import APIRouter
-from ...engine.simulator import INDIAN_CITY_PRESETS
 from ...engine.terrain import CITY_TERRAIN_PROFILES
+from ...services.weather_service import CITY_PRESETS
 
 router = APIRouter()
 
-CITY_LIST = list(INDIAN_CITY_PRESETS.keys())
+CITY_LIST = list(CITY_PRESETS.keys())
 
 
 @router.get("/")
 async def list_cities():
     """Return all supported Indian cities with their rainfall presets."""
     cities = []
-    for city, presets in INDIAN_CITY_PRESETS.items():
+    for city, presets in CITY_PRESETS.items():
         terrain = CITY_TERRAIN_PROFILES.get(city, {})
         cities.append({
             "name": city,

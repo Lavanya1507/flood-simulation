@@ -39,6 +39,7 @@ export default function ConfigPanel({ onRunSimulation, isLoading, backendAvailab
         absorption_rate: 0.15,
         drainage_rate: 0.10,
         use_real_weather: false,
+        compare_scenario: false,
     });
 
     // When city changes → auto-update rainfall to preset
@@ -140,6 +141,26 @@ export default function ConfigPanel({ onRunSimulation, isLoading, backendAvailab
                 <Slider label="🚰 Drainage" name="drainage_rate"
                     min={0} max={1} step={0.01} value={params.drainage_rate} unit=""
                     onChange={handleChange} disabled={isLoading} />
+
+                <div className="param-group" style={{ gap: "4px" }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+                        <input
+                            type="checkbox"
+                            id="compareScenario"
+                            checked={params.compare_scenario}
+                            disabled={isLoading}
+                            onChange={e => handleChange("compare_scenario", e.target.checked)}
+                        />
+                        <label htmlFor="compareScenario" className="param-label" style={{ margin: 0 }}>
+                            📊 Compare Improvement
+                        </label>
+                    </div>
+                    <div style={{ fontSize: "10px", color: params.compare_scenario ? "#34d399" : "#64748b", paddingLeft: "22px" }}>
+                        {params.compare_scenario
+                            ? "Runs a second scenario with +0.05 absorption and +0.05 drainage"
+                            : "Optional side-by-side mitigation comparison"}
+                    </div>
+                </div>
 
                 <button type="submit" disabled={isLoading} className="run-btn">
                     {isLoading ? <><span className="spinner" /> Simulating…</> : "▶ Run Simulation"}

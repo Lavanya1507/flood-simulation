@@ -19,13 +19,13 @@ async function request(url, options = {}) {
 export const api = {
     health: () => request("/api/health"),
     runSimulation: (params) =>
-        request("/api/simulations", { method: "POST", body: JSON.stringify(params) }),
-    getSimulations: () => request("/api/simulations"),
+        request("/api/simulations/", { method: "POST", body: JSON.stringify(params) }),
+    getSimulations: () => request("/api/simulations/"),
     getSimulation: (id) => request(`/api/simulations/${id}`),
     deleteSimulation: (id) =>
         request(`/api/simulations/${id}`, { method: "DELETE" }),
     deleteAllSimulations: () =>
-        request("/api/simulations", { method: "DELETE" }),
+        request("/api/simulations/", { method: "DELETE" }),
     getWeather: (city) => request(`/api/weather/${encodeURIComponent(city)}`),
-    getCities: () => request("/api/cities"),
+    getCities: () => request("/api/cities/"),
 };
